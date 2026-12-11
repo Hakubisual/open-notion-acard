@@ -7,10 +7,13 @@ import { readFileSync } from "node:fs";
 const chunk = readFileSync(new URL("../assets/features/lazy/part-register.js", import.meta.url), "utf8");
 const CODE = '<div class="card"><h3>주간 판매 현황</h3><p id="t"></p></div><script>document.getElementById("t").textContent = (window.acardPartData || {}).title</script>';
 let view: InstanceType<typeof Bun.WebView>;
+// A served blank page, not about:blank: Chrome 158 aborts (has_site_) when about:blank hosts a sandboxed iframe.
+let server: ReturnType<typeof Bun.serve>;
 
 beforeAll(async () => {
+  server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("<!doctype html><body></body>", { headers: { "content-type": "text/html; charset=utf-8" } }) });
   view = new Bun.WebView({ width: 1000, height: 900 });
-  await view.navigate("about:blank");
+  await view.navigate(server.url.href);
   await view.evaluate(`(() => {
     window.calls = []; window.renders = 0; window.saves = 0; window.reloads = 0; window.next = null;
     window.AcardEditor = {
@@ -31,7 +34,7 @@ beforeAll(async () => {
     window.q = (selector) => document.querySelector(selector);
   })()`);
 });
-afterAll(() => view?.close());
+afterAll(() => { view?.close(); server?.stop(true); });
 
 const json = async (expr: string) => JSON.parse(await view.evaluate(`JSON.stringify(${expr})`) as string);
 
