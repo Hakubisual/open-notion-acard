@@ -11,10 +11,13 @@ const DENIED = "다른 사람이 등록한 부품이에요. 만든 사람만 바
 const mine = { id: "weekly-card", name: "주간 판매 카드", description: "우리 팀 판매 현황 - registered from an HTML block (sales). Its script reads window.acardPartData.", version: 2, builtin: false, owner: "a@b.c", shared: false, public: false, schema: {}, sample: { title: "4월" }, fence: "" };
 const builtin: Record<string, unknown>[] = PART_DEFAULTS.map((p) => ({ id: p.id, name: p.name, version: p.version, builtin: true, description: p.description, schema: p.schema, sample: p.sample, fence: "" }));
 let view: InstanceType<typeof Bun.WebView>;
+// A served blank page, not about:blank: Chrome 158 aborts (has_site_) when about:blank hosts a sandboxed iframe.
+let server: ReturnType<typeof Bun.serve>;
 
 beforeAll(async () => {
+  server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("<!doctype html><body></body>", { headers: { "content-type": "text/html; charset=utf-8" } }) });
   view = new Bun.WebView({ width: 1100, height: 900 });
-  await view.navigate("about:blank");
+  await view.navigate(server.url.href);
   await view.evaluate(`(() => {
     window.calls = [];
     window.responses = {};
@@ -50,7 +53,7 @@ beforeAll(async () => {
     });
   })()`);
 });
-afterAll(() => view?.close());
+afterAll(() => { view?.close(); server?.stop(true); });
 
 const json = async (expr: string) => JSON.parse(await view.evaluate(`JSON.stringify(${expr})`) as string);
 const open = (index: number) => view.evaluate(`openGallery(${index}).then(() => "ok")`);
