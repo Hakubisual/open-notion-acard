@@ -42,8 +42,10 @@ for (const width of [1440, 390]) test(`real editor and server create, reference,
   let stage = "open source";
   try {
     await open("source");
-    await view.evaluate(`(async()=>{await AcardEditor.lazy('context-menu');await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>{observer.disconnect();reject(Error('menu timeout'));},5000);const observer=new MutationObserver(()=>{if(document.querySelector('.cm')){clearTimeout(timeout);observer.disconnect();resolve();}});observer.observe(document.body,{childList:true});AcardEditor.contextMenu.openBlock('p',document.querySelector('.drag-handle'));});})()`);
-    expect(await view.evaluate("document.querySelector('.cm').textContent.includes('동기화 블록')")).toBe(true);
+    // Read the menu's text in the same callback that sees it open: a second evaluate can run after the menu
+    // re-rendered or closed (seen on the Windows runner as `.cm` null).
+    const menuText = await view.evaluate(`(async()=>{await AcardEditor.lazy('context-menu');return await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>{observer.disconnect();reject(Error('menu timeout'));},5000);const observer=new MutationObserver(()=>{const menu=document.querySelector('.cm');if(menu){clearTimeout(timeout);observer.disconnect();resolve(menu.textContent);}});observer.observe(document.body,{childList:true});AcardEditor.contextMenu.openBlock('p',document.querySelector('.drag-handle'));});})()`);
+    expect(menuText).toContain('동기화 블록');
     const created = await view.evaluate(`(async()=>{AcardEditor.contextMenu.close();try{await AcardEditor.commands.createSynced(['p']);return null;}catch(e){return {error:e.message,browserErrors};}})()`);
     expect(created).toBeNull();
     const canonical = (await h.call("GET", "/api/page/source")).data;
